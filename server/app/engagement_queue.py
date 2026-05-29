@@ -4,7 +4,7 @@ engagement_queue.py — Redis-backed queue for safe bulk replies (max 8 every 15
 
 import asyncio
 import time
-from app.config import REDIS_URL
+from app.config import REDIS_URL, TWITTER_ENABLED
 import redis.asyncio as aioredis
 from app.tools import dispatch_tool  # for post_tweet
 import json
@@ -25,6 +25,10 @@ async def enqueue_reply(tweet_id: str, text: str):
 
 async def queue_post_with_media(text: str, image_url: str = None, reply_to_tweet_id: str = None, post_type: str = "GENERIC"):
     """PHASE 5: Safe queue that supports text + image + reply + type tagging."""
+    if not TWITTER_ENABLED:
+        print(f"[QUEUE] Twitter disabled; not queueing {post_type}.")
+        return
+
     r = await _get_queue_redis()
     payload = {
         "text": text,
@@ -38,6 +42,10 @@ async def queue_post_with_media(text: str, image_url: str = None, reply_to_tweet
 
 async def process_reply_queue(x_client):
     """PHASE 5: Processes queued posts with images safely."""
+    if not TWITTER_ENABLED or x_client is None:
+        print("[QUEUE] Twitter disabled or X client unavailable; queue worker stopped.")
+        return
+
     r = await _get_queue_redis()
     while True:
         try:

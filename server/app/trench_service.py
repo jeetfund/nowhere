@@ -6,13 +6,15 @@ Atomic, rate-limit safe.
 import time
 import asyncio
 import aiosqlite
-from app.config import DB_PATH, REDIS_URL, X_DAILY_SEARCH_SPEND_CAP
+from app.config import DB_PATH, REDIS_URL, X_DAILY_SEARCH_SPEND_CAP, TWITTER_ENABLED
 from app.x_client import make_x_client
 import app.twitter_memory as tw_mem
 from app.redis_utils import get_redis_client, track_x_search_cost
 
 async def fetch_trench_tweets(cashtag: str = "$RCR", limit: int = 50, since_days: int = 1):
     """Bulk fetch new cashtag tweets → save to DB → return count."""
+    if not TWITTER_ENABLED:
+        return "Twitter/X features are disabled in Basic World Mode."
     
     # PHASE 5.8: Configurable Cooldown (with Hustle Mode Intelligence)
     _redis = await get_redis_client()

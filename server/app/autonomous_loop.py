@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 
 from app.llm import create_chat_completion, completion_to_dict
-from app.config import DEFAULT_MODEL as LLM_MODEL
+from app.config import DEFAULT_MODEL as LLM_MODEL, AGENTIC_AUTONOMY_ENABLED
 from app.x_client import make_x_client
 from app.hustle_service import get_rcr_stats
 from app.news_cache import get_all_recent as get_recent_news
@@ -538,6 +538,9 @@ async def log_brain_decision(action: str, text: str, executed: bool = False, err
 
 async def autonomous_tick(x_client=None, tweet_image_fn=None):
     """Global heartbeat — respects the dashboard slider and Redis-backed frequency."""
+    if not AGENTIC_AUTONOMY_ENABLED:
+        return
+
     global _redis
     if _redis is None:
         from app.redis_utils import get_redis_client
@@ -582,6 +585,10 @@ async def autonomous_tick(x_client=None, tweet_image_fn=None):
 
 async def force_autonomous_tick(x_client=None, tweet_image_fn=None, event_type: str = None):
     """Force a tick bypass for urgent events (Market Surges / Game Moments)."""
+    if not AGENTIC_AUTONOMY_ENABLED:
+        print(f"[FORCE TICK] Autonomy disabled; ignoring {event_type or 'manual'} request")
+        return
+
     now = time.time()
     # Micro-debounce (30s) to prevent event-loop cascades
     if now - LAST_REACTIVE_TICK < 30:

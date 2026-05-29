@@ -24,7 +24,17 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 import os
 import httpx
 
-from app.config import FRONTEND_ORIGIN, REDIS_URL, AUTONOMOUS_INTERVAL_MINUTES, DB_PATH
+from app.config import (
+    FRONTEND_ORIGIN,
+    REDIS_URL,
+    AUTONOMOUS_INTERVAL_MINUTES,
+    DB_PATH,
+    BASIC_WORLD_MODE,
+    AGENTIC_AUTONOMY_ENABLED,
+    TWITTER_ENABLED,
+    IMAGE_GENERATION_ENABLED,
+    ADMIN_COSTLY_ACTIONS_ENABLED,
+)
 from app.news_cache import (
     init_db, discovery_round, get_recent_articles,
     get_cached_articles, fetch_pair, search_newsapi, search_gnews,
@@ -148,26 +158,34 @@ async def lifespan(app: FastAPI):
             asyncio.create_task(_load_voice_models_bg())
 
             # 4. X Client
-            print("[STARTUP] Setting up X client...")
-            try:
-                from app.x_client import make_x_client
-                global x_client
-                x_client = make_x_client()
-            except Exception as e:
-                print(f"[STARTUP] X Client init failed: {e}")
+            if TWITTER_ENABLED:
+                print("[STARTUP] Setting up X client...")
+                try:
+                    from app.x_client import make_x_client
+                    global x_client
+                    x_client = make_x_client()
+                except Exception as e:
+                    print(f"[STARTUP] X Client init failed: {e}")
+            else:
+                x_client = None
+                print("[STARTUP] X/Twitter disabled by Basic World Mode.")
             
             # 5. Background jobs (Scheduler)
             try:
                 scheduler.add_job(discovery_round,       "interval", minutes=60,  id="discovery")
                 scheduler.add_job(crypto_discovery_round,"interval", minutes=60,  id="crypto_discovery")
-                scheduler.add_job(prune_twitter_memory,  "interval", weeks=1,     id="memory_prune")
-                scheduler.add_job(
-                    autonomous_tick, "interval",
-                    minutes=1, id="autonomous", # Heartbeat is now 1m; actual logic respects the dashboard slider
-                    kwargs={"x_client": x_client, "tweet_image_fn": _tweet_image_fn},
-                )
+                if not BASIC_WORLD_MODE:
+                    scheduler.add_job(prune_twitter_memory,  "interval", weeks=1, id="memory_prune")
+                if AGENTIC_AUTONOMY_ENABLED:
+                    scheduler.add_job(
+                        autonomous_tick, "interval",
+                        minutes=1, id="autonomous", # Heartbeat is now 1m; actual logic respects the dashboard slider
+                        kwargs={"x_client": x_client, "tweet_image_fn": _tweet_image_fn},
+                    )
                 scheduler.start()
                 print("[STARTUP] Scheduler online.")
+                if not AGENTIC_AUTONOMY_ENABLED:
+                    print("[STARTUP] Autonomous heartbeat disabled; chat/news/world endpoints remain active.")
             except Exception as e:
                 print(f"[STARTUP] Scheduler failed: {e}")
 
@@ -190,62 +208,74 @@ async def lifespan(app: FastAPI):
                 except Exception as e:
                     print(f"[STARTUP] Initial tick failed: {e}")
 
-            asyncio.create_task(_guarded_startup_tick())
+            if AGENTIC_AUTONOMY_ENABLED:
+                asyncio.create_task(_guarded_startup_tick())
+            else:
+                print("[STARTUP] Initial autonomous tick skipped.")
 
             # 7. Engagement Queue Worker
-            try:
-                from app.engagement_queue import process_reply_queue
-                asyncio.create_task(process_reply_queue(x_client=x_client))
-                print("[STARTUP] Engagement queue worker online.")
-            except Exception as e:
-                print(f"[STARTUP] Queue worker failed: {e}")
+            if TWITTER_ENABLED and AGENTIC_AUTONOMY_ENABLED and x_client:
+                try:
+                    from app.engagement_queue import process_reply_queue
+                    asyncio.create_task(process_reply_queue(x_client=x_client))
+                    print("[STARTUP] Engagement queue worker online.")
+                except Exception as e:
+                    print(f"[STARTUP] Queue worker failed: {e}")
+            else:
+                print("[STARTUP] Engagement queue worker disabled.")
 
             # 8. Reactive Sensors + Event Listener
-            try:
-                from app.sensors.market_sensor import market_sensor_loop
-                from app.sensors.game_sensor import game_sensor_loop
-                from app.events import _get_event_redis
-                from app.autonomous_loop import force_autonomous_tick
-                
-                asyncio.create_task(market_sensor_loop())
-                asyncio.create_task(game_sensor_loop())
-                
-                async def _urgent_event_listener():
-                    try:
-                        r = await _get_event_redis()
-                        pubsub = r.pubsub()
-                        await pubsub.subscribe("courage:urgent_events")
-                        print("[EVENT] Urgent event listener subscribed.")
-                        async for message in pubsub.listen():
-                            if message.get("type") == "message":
-                                data = json.loads(message["data"])
-                                event_type = data["type"]
-                                await r.set("courage:last_urgent_event", json.dumps(data), ex=300)
-                                if event_type == "MARKET_SURGE":
-                                    print(f"[EVENT] Emitted {event_type} → requesting cooldown-protected tick")
-                                    asyncio.create_task(force_autonomous_tick(x_client, _tweet_image_fn, event_type=event_type))
-                                elif event_type == "GAME_MOMENT":
-                                    print(f"[EVENT] Emitted {event_type} → grouping for next scheduled pulse")
-                                    # We don't wake him up instantly for games — saves post costs
-                    except Exception as e:
-                        print(f"[EVENT ERROR] Urgent listener failed: {e}")
+            if AGENTIC_AUTONOMY_ENABLED and TWITTER_ENABLED:
+                try:
+                    from app.sensors.market_sensor import market_sensor_loop
+                    from app.sensors.game_sensor import game_sensor_loop
+                    from app.events import _get_event_redis
+                    from app.autonomous_loop import force_autonomous_tick
+                    
+                    asyncio.create_task(market_sensor_loop())
+                    asyncio.create_task(game_sensor_loop())
+                    
+                    async def _urgent_event_listener():
+                        try:
+                            r = await _get_event_redis()
+                            pubsub = r.pubsub()
+                            await pubsub.subscribe("courage:urgent_events")
+                            print("[EVENT] Urgent event listener subscribed.")
+                            async for message in pubsub.listen():
+                                if message.get("type") == "message":
+                                    data = json.loads(message["data"])
+                                    event_type = data["type"]
+                                    await r.set("courage:last_urgent_event", json.dumps(data), ex=300)
+                                    if event_type == "MARKET_SURGE":
+                                        print(f"[EVENT] Emitted {event_type} → requesting cooldown-protected tick")
+                                        asyncio.create_task(force_autonomous_tick(x_client, _tweet_image_fn, event_type=event_type))
+                                    elif event_type == "GAME_MOMENT":
+                                        print(f"[EVENT] Emitted {event_type} → grouping for next scheduled pulse")
+                                        # We don't wake him up instantly for games — saves post costs
+                        except Exception as e:
+                            print(f"[EVENT ERROR] Urgent listener failed: {e}")
 
-                asyncio.create_task(_urgent_event_listener())
-            except Exception as e:
-                print(f"[STARTUP] Sensors init failed: {e}")
+                    asyncio.create_task(_urgent_event_listener())
+                except Exception as e:
+                    print(f"[STARTUP] Sensors init failed: {e}")
+            else:
+                print("[STARTUP] Reactive sensors disabled.")
 
             # 9. Realtime WebSocket Sensors
-            try:
-                from app.sensors.market_sensor_ws import market_sensor_ws_loop
-                asyncio.create_task(market_sensor_ws_loop())
-                print("[STARTUP] Market, Game, and Realtime sensors online.")
-            except Exception as e:
-                print(f"[STARTUP] WS Sensors failed: {e}")
+            if AGENTIC_AUTONOMY_ENABLED:
+                try:
+                    from app.sensors.market_sensor_ws import market_sensor_ws_loop
+                    asyncio.create_task(market_sensor_ws_loop())
+                    print("[STARTUP] Market, Game, and Realtime sensors online.")
+                except Exception as e:
+                    print(f"[STARTUP] WS Sensors failed: {e}")
+            else:
+                print("[STARTUP] Realtime market sensor disabled.")
 
             # 10. Final Background Tasks (Guarded against restart-spam)
             try:
                 async def _guarded_discovery():
-                    if _redis:
+                    if _redis and AGENTIC_AUTONOMY_ENABLED:
                         try:
                             # PHASE 5.5+ CLEAN FIX: Respect global 6-minute cooldown
                             last_post = await _redis.get("courage:last_autonomous_post")
@@ -269,8 +299,11 @@ async def lifespan(app: FastAPI):
             from app.config import DEFAULT_MODEL
             print("\n" + "="*50)
             print("🐕 COURAGE AI BACKEND — READY")
+            print(f"🎮 MODE:        {'BASIC WORLD (chat + 3D)' if BASIC_WORLD_MODE else 'FULL AGENTIC'}")
             print(f"🧠 BRAIN:       OpenRouter ({DEFAULT_MODEL})")
+            print(f"🤖 AUTONOMY:    {'ENABLED ✓' if AGENTIC_AUTONOMY_ENABLED else 'DISABLED ✗'}")
             print(f"🐦 TWITTER:     {'CONNECTED ✓' if x_client else 'DISABLED ✗'}")
+            print(f"🎨 IMAGE GEN:   {'ENABLED ✓' if IMAGE_GENERATION_ENABLED else 'DISABLED ✗'}")
             print(f"🗄️ REDIS:       {REDIS_URL.split('@')[-1] if '@' in REDIS_URL else REDIS_URL}")
             print(f"🌐 FRONTEND:    {FRONTEND_ORIGIN}")
             print("="*50 + "\n")
@@ -329,6 +362,9 @@ async def x_status():
     )
     return {
         "x_client_active": x_client is not None,
+        "basic_world_mode": BASIC_WORLD_MODE,
+        "twitter_enabled": TWITTER_ENABLED,
+        "agentic_autonomy_enabled": AGENTIC_AUTONOMY_ENABLED,
         "keys": {
             "X_CONSUMER_KEY":        bool(X_CONSUMER_KEY),
             "X_CONSUMER_SECRET":     bool(X_CONSUMER_SECRET),
@@ -671,6 +707,13 @@ async def _get_admin_redis():
     from app.redis_utils import get_redis_client
     return await get_redis_client()
 
+def _disabled_action(message: str):
+    return JSONResponse({
+        "status": "disabled",
+        "mode": "basic_world",
+        "message": message,
+    })
+
 @app.get("/api/admin/system-status")
 async def system_status():
     """Aggregates all critical system health metrics into one payload (Phase 4 Rich)."""
@@ -682,22 +725,35 @@ async def system_status():
     r = await _get_admin_redis()
     
     # Deep insights from our DB
-    trench_count = await get_unprocessed_trench_tweets_count()
+    trench_count = 0 if BASIC_WORLD_MODE else await get_unprocessed_trench_tweets_count()
     rcr = await get_rcr_stats()
     
     # Calculate simulated/real agent heartbeats
-    sub_agents = {
-        "brain": {"status": "active", "minutes_ago": 0},
-        "news_dog": {"status": "idle", "minutes_ago": 15},
-        "game_sensor": {"status": "active", "minutes_ago": int((time.time() % 600) / 60)},
-        "engagement_dog": {"status": "active", "minutes_ago": 2}
-    }
+    if BASIC_WORLD_MODE:
+        sub_agents = {
+            "brain": {"status": "chat_only", "minutes_ago": 0},
+            "news_dog": {"status": "cached_news_only", "minutes_ago": None},
+            "game_sensor": {"status": "disabled", "minutes_ago": None},
+            "engagement_dog": {"status": "disabled", "minutes_ago": None},
+        }
+    else:
+        sub_agents = {
+            "brain": {"status": "active", "minutes_ago": 0},
+            "news_dog": {"status": "idle", "minutes_ago": 15},
+            "game_sensor": {"status": "active", "minutes_ago": int((time.time() % 600) / 60)},
+            "engagement_dog": {"status": "active", "minutes_ago": 2}
+        }
 
     return {
-        "status": "ELITE TIER 4.0 — FULLY ALIVE",
+        "status": "BASIC WORLD MODE - CHAT + 3D ONLY" if BASIC_WORLD_MODE else "ELITE TIER 4.0 - FULLY ALIVE",
         "timestamp": time.time(),
+        "basic_world_mode": BASIC_WORLD_MODE,
+        "agentic_autonomy_enabled": AGENTIC_AUTONOMY_ENABLED,
+        "twitter_enabled": TWITTER_ENABLED,
+        "image_generation_enabled": IMAGE_GENERATION_ENABLED,
+        "admin_costly_actions_enabled": ADMIN_COSTLY_ACTIONS_ENABLED,
         "voice_active": await is_voice_active(),
-        "reply_queue_size": await r.llen("courage:reply_queue_v5") if r else 0,
+        "reply_queue_size": 0 if BASIC_WORLD_MODE else (await r.llen("courage:reply_queue_v5") if r else 0),
         "unread_trenches": trench_count,
         "rcr_price": rcr.get("price", 0.0),
         "rcr_stats": rcr,
@@ -706,9 +762,9 @@ async def system_status():
         "memory_vectors": await get_rag_vector_count(),
         "live_activity": await _get_live_activity_feed(),
         "brain_decisions": await _get_brain_decisions(),
-        "recent_trenches": await _get_recent_trenches(),
+        "recent_trenches": [] if BASIC_WORLD_MODE else await _get_recent_trenches(),
         "news_posters": await _get_news_posters(),
-        "vibe": "courageous & unstoppable 🐕🦺",
+        "vibe": "3D world + in-app chat active; Twitter/autonomy/image gen disabled" if BASIC_WORLD_MODE else "courageous & unstoppable 🐕🦺",
         "uptime_hours": 47,
         "sub_agents": sub_agents,
         "x_spend_today": float(await r.get("courage:x_spend_today") or 0) if r else 0,
@@ -719,6 +775,9 @@ async def system_status():
 @app.post("/api/autonomous/trigger-now")
 async def trigger_now(request: Request):
     """Manually trigger an autonomous tick immediately."""
+    if not AGENTIC_AUTONOMY_ENABLED or not ADMIN_COSTLY_ACTIONS_ENABLED:
+        return _disabled_action("Autonomous ticks are disabled in Basic World Mode.")
+
     from app.autonomous_loop import autonomous_tick
     try:
         data = await request.json()
@@ -733,8 +792,11 @@ async def trigger_now(request: Request):
 @app.post("/api/autonomous/trench-scan")
 async def manual_trench_scan():
     """Manually trigger a scan for community trench tweets."""
-    from app.twitter_memory import fetch_trench_tweets
-    count = await fetch_trench_tweets(x_client)
+    if not TWITTER_ENABLED or not ADMIN_COSTLY_ACTIONS_ENABLED:
+        return _disabled_action("Trench scans use Twitter/X and are disabled in Basic World Mode.")
+
+    from app.trench_service import fetch_trench_tweets
+    count = await fetch_trench_tweets()
     return JSONResponse({"status": "ok", "message": f"Trench scan complete. Captured {count} new tweets."})
 
 @app.post("/api/autonomous/market-pulse")
@@ -747,6 +809,9 @@ async def manual_market_pulse():
 @app.post("/api/admin/set-sensor-cooldown")
 @app.post("/api/admin/override_frequency")
 async def set_sensor_cooldown(data: dict):
+    if not ADMIN_COSTLY_ACTIONS_ENABLED:
+        return _disabled_action("Sensor overrides are disabled in Basic World Mode.")
+
     r = await _get_admin_redis()
     minutes = int(data.get("minutes", 25))
     if r:
@@ -778,6 +843,9 @@ async def admin_history(limit: int = 50):
 @app.get("/api/admin/vibe-check")
 async def vibe_check():
     """One-click manual trigger for debugging or fun"""
+    if not AGENTIC_AUTONOMY_ENABLED or not ADMIN_COSTLY_ACTIONS_ENABLED:
+        return _disabled_action("Vibe checks trigger autonomous actions and are disabled in Basic World Mode.")
+
     from app.autonomous_loop import force_autonomous_tick
     # trigger a full tick immediately
     asyncio.create_task(force_autonomous_tick(x_client, _tweet_image_fn))
@@ -1147,6 +1215,18 @@ async def api_generate_news_poster(news_data: dict):
 @app.get("/api/admin/sub_agents_status")
 async def sub_agents_status():
     """Monitor the status of the sub-agent team using real Redis timestamps."""
+    if BASIC_WORLD_MODE:
+        return {
+            "brain": {"status": "chat_only", "last_seen": None, "minutes_ago": None},
+            "news_dog": {"status": "cached_news_only", "last_seen": None, "minutes_ago": None},
+            "game_sensor": {"status": "disabled", "last_seen": None, "minutes_ago": None},
+            "engagement_dog": {"status": "disabled", "last_seen": None, "minutes_ago": None},
+            "art_dog": {"status": "disabled", "last_seen": None, "minutes_ago": None},
+            "token_dog": {"status": "stats_only", "last_seen": None, "minutes_ago": None},
+            "queue_size": 0,
+            "last_reflection": "disabled",
+        }
+
     from app.redis_utils import get_redis_client
     r = await get_redis_client()
     now = time.time()
@@ -1181,6 +1261,9 @@ async def sub_agents_status():
 @app.post("/api/admin/override_frequency")
 async def override_frequency(data: dict):
     """One-click override for sensor/autonomous frequency."""
+    if not ADMIN_COSTLY_ACTIONS_ENABLED:
+        return _disabled_action("Sensor overrides are disabled in Basic World Mode.")
+
     global _redis
     if not _redis: return {"status": "error", "message": "Redis unavailable"}
     
@@ -1324,6 +1407,9 @@ async def process_queue_item(payload: dict):
         
         # Process based on type
         if "reply_queue" in queue_name:
+            if not TWITTER_ENABLED or not ADMIN_COSTLY_ACTIONS_ENABLED:
+                return _disabled_action("Manual queue posting uses Twitter/X and is disabled in Basic World Mode.")
+
             from app.x_client import make_x_client
             x = make_x_client()
             text = item["text"]
@@ -1345,6 +1431,9 @@ async def process_queue_item(payload: dict):
             return {"status": "success", "tweet_id": resp.data['id']}
 
         elif "pending_game_moments" in queue_name:
+            if not AGENTIC_AUTONOMY_ENABLED or not ADMIN_COSTLY_ACTIONS_ENABLED:
+                return _disabled_action("Game moment processing triggers autonomous posting and is disabled in Basic World Mode.")
+
             from app.autonomous_loop import force_autonomous_tick
             from app.x_client import make_x_client
             # We push it back temporarily because force_autonomous_tick gathers state from Redis

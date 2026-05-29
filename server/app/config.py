@@ -4,6 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+def _env_bool(name: str, default: str = "false") -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
 # LLM configuration. OpenRouter is the production provider.
 LLM_PROVIDER       = os.getenv("LLM_PROVIDER", "openrouter").lower()
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
@@ -60,3 +63,23 @@ X_DAILY_SEARCH_SPEND_CAP    = float(os.getenv("X_DAILY_SEARCH_SPEND_CAP", "5.0")
 RCR_TOKEN_ADDRESS    = os.getenv("RCR_TOKEN_ADDRESS", "")
 FAL_API_KEY          = os.getenv("FAL_API_KEY", "")
 COURAGE_BASE_IMAGE_URL = os.getenv("COURAGE_BASE_IMAGE_URL", "")
+
+# Basic World Mode keeps the app usable while preventing costly autonomous work.
+# Chat, voice, news, token stats, and 3D world endpoints stay available.
+BASIC_WORLD_MODE = _env_bool("BASIC_WORLD_MODE", "true")
+AGENTIC_AUTONOMY_ENABLED = _env_bool(
+    "AGENTIC_AUTONOMY_ENABLED",
+    "false" if BASIC_WORLD_MODE else "true",
+)
+TWITTER_ENABLED = _env_bool(
+    "TWITTER_ENABLED",
+    "false" if BASIC_WORLD_MODE else "true",
+)
+IMAGE_GENERATION_ENABLED = _env_bool(
+    "IMAGE_GENERATION_ENABLED",
+    "false" if BASIC_WORLD_MODE else "true",
+)
+ADMIN_COSTLY_ACTIONS_ENABLED = _env_bool(
+    "ADMIN_COSTLY_ACTIONS_ENABLED",
+    "false" if BASIC_WORLD_MODE else "true",
+)

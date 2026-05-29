@@ -6,12 +6,17 @@ Phase 6.2: Smarter Art Prompts with high-fidelity character locking.
 import os
 import fal
 import asyncio
-from app.config import FAL_API_KEY, COURAGE_BASE_IMAGE_URL
+from app.config import FAL_API_KEY, COURAGE_BASE_IMAGE_URL, IMAGE_GENERATION_ENABLED
 
-fal.config.api_key = FAL_API_KEY
+if IMAGE_GENERATION_ENABLED:
+    fal.config.api_key = FAL_API_KEY
 
 async def create_courage_art(prompt: str, sentiment: str = "neutral"):
     """Accurate Courage character + sentiment-aware prompt (Phase 6.2)"""
+    if not IMAGE_GENERATION_ENABLED:
+        print("[IMAGE_GEN] Disabled by Basic World Mode")
+        return None
+
     if not FAL_API_KEY or not COURAGE_BASE_IMAGE_URL:
         print("[IMAGE_GEN] Missing FAL_API_KEY or COURAGE_BASE_IMAGE_URL")
         return None

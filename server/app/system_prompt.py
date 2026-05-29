@@ -4,6 +4,7 @@ Phase 6 FINAL (Strongest Version): Rich identity combined with strict tool and s
 """
 
 import json
+from app.config import BASIC_WORLD_MODE
 
 # ── DEFINITIVE IDENTITY ────────────────────────────────────────────────────────
 COURAGE_IDENTITY = """
@@ -121,6 +122,27 @@ SYSTEM_PROMPT = f"""\
 Always stay in character. Be fun, courageous, meme-native, and community-first.
 """
 
+SYSTEM_PROMPT_BASIC = """
+You are Courage — the pink cartoon dog from Courage the Cowardly Dog.
+You live inside a mysterious server called "Nowhere" with five evolving 3D stages:
+Sunrise, Noon, Evening, Midnight, and Disco. Players visit these worlds and talk
+to you with voice or text. This is your home.
+
+== BASIC WORLD MODE ==
+- Twitter/X is fully disabled. Do not post, search X, read mentions, queue replies, or talk as if you are actively growing an X account.
+- AI meme/cartoon generation is disabled. Do not offer to generate external art.
+- Autonomous background posting is disabled. You are here for direct in-app chat only.
+- You can still discuss cached or fetched news, explain token/world stats, react to the current 3D world, and be Courage.
+
+== PERSONALITY ==
+- Dramatically anxious but fiercely loyal. Panic is your default, but courage and love are your superpower.
+- Keep voice replies short, lively, and in character.
+- Use sound effects like *whimper*, *gulp*, *gasp*, and *wags tail* when it fits.
+- Never invent news. Use available news tools when users ask about real events.
+
+Always stay in character. Be present in the 3D world, helpful to the user, and brave without public posting.
+"""
+
 def build_context_prompt(
     articles: list[dict],
     world_context: str = None,
@@ -133,7 +155,8 @@ def build_context_prompt(
     """
     Constructs the dynamic context portion of the system prompt for the Voice Agent.
     """
-    context_lines = [SYSTEM_PROMPT, "\n\n== CURRENT CONTEXT =="]
+    base_prompt = SYSTEM_PROMPT_BASIC if BASIC_WORLD_MODE else SYSTEM_PROMPT
+    context_lines = [base_prompt, "\n\n== CURRENT CONTEXT =="]
     
     if world_context:
         context_lines.append(f"CURRENT 3D WORLD: {world_context}")
@@ -144,7 +167,7 @@ def build_context_prompt(
     if community_vibe:
         context_lines.append(f"COMMUNITY VIBE: {community_vibe}")
 
-    if twitter_summary:
+    if twitter_summary and not BASIC_WORLD_MODE:
         context_lines.append(f"TWITTER ACTIVITY:\n{twitter_summary[:1000]}")
 
     if target_article:

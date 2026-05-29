@@ -13,10 +13,11 @@ from app.config import (
     X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET,
     X_BEARER_TOKEN,
     X_CLIENT_ID, X_CLIENT_SECRET,
+    TWITTER_ENABLED,
 )
 
 # ── Sync Redis connection (Tweepy is sync) ─────────────────────────────────────
-_r = get_sync_redis_client()
+_r = get_sync_redis_client() if TWITTER_ENABLED else None
 
 
 class XRateLimitedClient:
@@ -165,6 +166,10 @@ class XRateLimitedClient:
 
 def make_x_client() -> XRateLimitedClient | None:
     """Return configured client, or None if keys are missing."""
+    if not TWITTER_ENABLED:
+        print("[X] Twitter/X features disabled by config.")
+        return None
+
     print("[X_CLIENT DEBUG] Key Check:", {
         "consumer_key": bool(X_CONSUMER_KEY),
         "consumer_secret": bool(X_CONSUMER_SECRET),

@@ -32,7 +32,7 @@
       </div>
       <div class="flex items-center gap-6">
         <div id="last-updated" class="text-xs text-neutral-400 font-mono"></div>
-        <button onclick="forceVibeCheck()" 
+        <button onclick="forceVibeCheck()" data-agentic-action
                 class="bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 px-8 py-3.5 rounded-3xl font-semibold flex items-center gap-3 shadow-lg shadow-violet-500/30 transition-all active:scale-95">
           <i class="fas fa-bolt"></i>
           FORCE VIBE CHECK
@@ -68,10 +68,10 @@
             <div class="text-neutral-400 text-sm tracking-widest uppercase">🎛️ Sensor Override</div>
             <div class="text-xl font-bold text-fuchsia-400" id="cooldown-value">25 min</div>
           </div>
-          <input type="range" id="cooldown-slider" min="5" max="60" value="25" step="5" 
+          <input type="range" id="cooldown-slider" min="5" max="60" value="25" step="5" data-agentic-action
                  class="w-full h-2 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-fuchsia-500 mb-4"
                  oninput="document.getElementById('cooldown-value').textContent = this.value + ' min'">
-          <button onclick="overrideFrequency()" 
+          <button onclick="overrideFrequency()" data-agentic-action
                   class="w-full py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 rounded-2xl font-bold transition-all active:scale-95">
             APPLY OVERRIDE
           </button>
@@ -106,10 +106,10 @@
 
     <!-- BOTTOM ACTIONS -->
     <div class="mt-10 flex flex-wrap gap-3 justify-center">
-      <button onclick="forceFirstPost()" class="px-8 py-4 bg-emerald-700 hover:bg-emerald-600 rounded-3xl font-medium flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+      <button onclick="forceFirstPost()" data-agentic-action class="px-8 py-4 bg-emerald-700 hover:bg-emerald-600 rounded-3xl font-medium flex items-center gap-2 shadow-lg shadow-emerald-500/20">
         🚀 Force First Post
       </button>
-      <button onclick="forceTrenchScan()" class="px-8 py-4 bg-neutral-800 hover:bg-neutral-700 rounded-3xl font-medium flex items-center gap-2">
+      <button onclick="forceTrenchScan()" data-agentic-action class="px-8 py-4 bg-neutral-800 hover:bg-neutral-700 rounded-3xl font-medium flex items-center gap-2">
         🔥 Force Trench Scan
       </button>
       <button onclick="forceMarketPulse()" class="px-8 py-4 bg-neutral-800 hover:bg-neutral-700 rounded-3xl font-medium flex items-center gap-2">
@@ -145,12 +145,14 @@
 
   <script>
     let currentTab = 0;
+    let basicWorldMode = false;
     let priceChart, trenchChart;
 
     async function loadDashboard() {
       try {
         const res = await fetch('/api/admin/system-status');
         const data = await res.json();
+        basicWorldMode = !!data.basic_world_mode;
         
         try {
             const memRes = await fetch('/api/admin/memory-vectors');
@@ -163,7 +165,10 @@
         // Update System Mode
         const modeEl = document.getElementById('system-mode');
         if (modeEl) {
-            if (data.x_spend_today >= 5.0 || (data.vibe && data.vibe.includes('Safe Mode'))) {
+            if (basicWorldMode) {
+                modeEl.textContent = 'Basic World Mode • Chat + 3D Only';
+                modeEl.className = 'text-amber-400 text-lg font-medium';
+            } else if (data.x_spend_today >= 5.0 || (data.vibe && data.vibe.includes('Safe Mode'))) {
                 modeEl.textContent = '⚠️ SAFE MODE • Internal Hype Only';
                 modeEl.className = 'text-amber-400 text-lg font-medium';
             } else {
@@ -171,6 +176,13 @@
                 modeEl.className = 'text-emerald-400 text-lg font-medium';
             }
         }
+
+        document.querySelectorAll('[data-agentic-action]').forEach((btn) => {
+            btn.disabled = basicWorldMode;
+            btn.title = basicWorldMode ? 'Disabled in Basic World Mode' : '';
+            btn.classList.toggle('opacity-40', basicWorldMode);
+            btn.classList.toggle('cursor-not-allowed', basicWorldMode);
+        });
 
         // Quick Stats
         document.getElementById('quick-stats').innerHTML = `
@@ -269,18 +281,26 @@
 
     function switchTab(n) { currentTab = n; loadDashboard(); }
     function forceFirstPost() { 
+        if (basicWorldMode) return alert('Basic World Mode is active: autonomous posting is disabled.');
         fetch('/api/autonomous/trigger-now', {
             method: 'POST', 
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({"force_mode": "proactive"})
         }).then(() => loadDashboard()); 
     }
-    function forceVibeCheck() { fetch('/api/autonomous/trigger-now', {method:'POST'}).then(() => loadDashboard()); }
-    function forceTrenchScan() { fetch('/api/tools/trench-scan', {method:'POST'}); loadDashboard(); }
-    function forceMarketPulse() { fetch('/api/tools/market-pulse', {method:'POST'}); loadDashboard(); }
-    function clearReplyQueue() { if (confirm('Clear entire reply queue?')) fetch('/api/queue/clear', {method:'POST'}); }
+    function forceVibeCheck() {
+        if (basicWorldMode) return alert('Basic World Mode is active: autonomous vibe checks are disabled.');
+        fetch('/api/autonomous/trigger-now', {method:'POST'}).then(() => loadDashboard());
+    }
+    function forceTrenchScan() {
+        if (basicWorldMode) return alert('Basic World Mode is active: Twitter/X scans are disabled.');
+        fetch('/api/autonomous/trench-scan', {method:'POST'}).then(() => loadDashboard());
+    }
+    function forceMarketPulse() { fetch('/api/autonomous/market-pulse', {method:'POST'}).then(() => loadDashboard()); }
+    function clearReplyQueue() { if (confirm('Clear entire reply queue?')) fetch('/api/admin/queue', {method:'DELETE'}).then(() => loadDashboard()); }
 
     async function overrideFrequency() {
+      if (basicWorldMode) return alert('Basic World Mode is active: sensor overrides are disabled.');
       const slider = document.getElementById('cooldown-slider');
       if (!slider) return;
       const minutes = slider.value;
@@ -308,7 +328,8 @@
         ];
         
         document.getElementById('sub-agents-list').innerHTML = agents.map(a => {
-          const isActive = a.status === 'active' || a.status === 'online';
+          const statusText = typeof a.status === 'object' ? a.status.status : a.status;
+          const isActive = statusText === 'active' || statusText === 'online' || statusText === 'chat_only' || statusText === 'stats_only';
           return `
             <div class="bg-neutral-800 p-3 rounded-xl border border-neutral-700 flex items-center justify-between">
               <span class="text-xs font-medium">${a.name}</span>

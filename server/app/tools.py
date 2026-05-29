@@ -33,11 +33,89 @@ from app.news_cache import (
     get_cached_tweet_search, cache_tweet_search,
     get_budget_status,
 )
-from app.config import REDIS_URL
+from app.config import REDIS_URL, BASIC_WORLD_MODE, TWITTER_ENABLED, IMAGE_GENERATION_ENABLED
 import app.twitter_memory as tw_mem
 
 # ── Module-level tweet card buffer (populated on each search_tweets call) ──────
 _last_tweet_cards: list[dict] = []
+
+BASIC_MODE_DISABLED_TOOLS = {
+    "get_x_rate_status",
+    "get_my_tweets",
+    "get_mentions",
+    "post_tweet",
+    "internal_reflection",
+    "proactive_personality_post",
+    "get_my_profile",
+    "search_tweets",
+    "get_twitter_trends",
+    "get_twitter_memory",
+    "record_twitter_action",
+    "check_api_credits",
+    "fetch_trench_tweets",
+    "get_trench_pulse",
+    "create_courage_art",
+    "auto_reply_with_art",
+    "auto_hustle_post",
+    "auto_news_react",
+    "analyze_sentiment",
+    "learn_from_past_posts",
+    "reflect_and_adapt",
+    "news_dog_scan",
+    "art_dog_generate",
+    "engagement_dog_suggest",
+    "eternal_reflect",
+    "viral_growth_suggest",
+    "report_credit_status",
+    "idle_hype_post",
+}
+
+TWITTER_TOOL_NAMES = {
+    "get_x_rate_status",
+    "get_my_tweets",
+    "get_mentions",
+    "post_tweet",
+    "proactive_personality_post",
+    "get_my_profile",
+    "search_tweets",
+    "get_twitter_trends",
+    "get_twitter_memory",
+    "record_twitter_action",
+    "fetch_trench_tweets",
+    "get_trench_pulse",
+    "auto_reply_with_art",
+    "auto_hustle_post",
+    "auto_news_react",
+    "engagement_dog_suggest",
+}
+
+IMAGE_TOOL_NAMES = {
+    "create_courage_art",
+    "art_dog_generate",
+    "auto_reply_with_art",
+    "auto_hustle_post",
+    "auto_news_react",
+}
+
+def _disabled_tool_reason(name: str) -> str | None:
+    if BASIC_WORLD_MODE and name in BASIC_MODE_DISABLED_TOOLS:
+        return (
+            "Basic World Mode is active: Twitter/X, autonomous posting, "
+            "reply queues, and AI image generation are disabled. Chat, news, "
+            "token stats, and 3D world reactions are still available."
+        )
+    if not TWITTER_ENABLED and name in TWITTER_TOOL_NAMES:
+        return "Twitter/X features are disabled by config."
+    if not IMAGE_GENERATION_ENABLED and name in IMAGE_TOOL_NAMES:
+        return "AI image generation is disabled by config."
+    return None
+
+def get_tool_schemas() -> list[dict]:
+    """Return the tool list offered to chat models for the current operating mode."""
+    return [
+        tool for tool in TOOL_SCHEMAS
+        if _disabled_tool_reason(tool["function"]["name"]) is None
+    ]
 
 # ── Async Redis singleton for tools (credits, covered URLs, tweet counter) ─────
 _tools_redis = None
@@ -600,6 +678,11 @@ async def dispatch_tool(name: str, args: any, x_client=None, tweet_image_fn=None
         elif not isinstance(args, dict):
             print(f"[DISPATCH WARNING] Args for {name} is {type(args)}, forcing to dict.")
             args = {}
+
+        disabled_reason = _disabled_tool_reason(name)
+        if disabled_reason:
+            print(f"[TOOLS] Disabled tool blocked: {name}")
+            return disabled_reason
 
         match name:
             case "get_news":              return await _get_news(args)

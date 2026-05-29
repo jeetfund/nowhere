@@ -15,12 +15,12 @@ import redis as _sync_redis
 from typing import Optional, Callable, Awaitable
 
 from app.system_prompt import build_context_prompt
-from app.tools import TOOL_SCHEMAS, dispatch_tool, _last_tweet_cards
+from app.tools import dispatch_tool, get_tool_schemas, _last_tweet_cards
 from app.news_cache import get_all_recent, get_varied_articles
 from app.twitter_memory import init_twitter_db, get_twitter_summary
 from app.goal_tracker import get_goal_progress_summary
 
-from app.config import LLM_DAILY_TOKEN_BUDGET, REDIS_URL
+from app.config import LLM_DAILY_TOKEN_BUDGET, REDIS_URL, BASIC_WORLD_MODE
 from app.llm import completion_to_dict, create_chat_completion, default_model_name, is_retryable_llm_error
 import time
 
@@ -87,8 +87,12 @@ async def _llm_chat(messages: list[dict], use_tools: bool = True, fast: bool = F
     }
 
     if use_tools:
-        kwargs["tools"] = TOOL_SCHEMAS
-        kwargs["tool_choice"] = "auto"
+        tool_schemas = get_tool_schemas()
+        if tool_schemas:
+            kwargs["tools"] = tool_schemas
+            kwargs["tool_choice"] = "auto"
+        else:
+            use_tools = False
 
     try:
         completion = await create_chat_completion(
@@ -207,8 +211,8 @@ async def run_agent(
         article_limit   = 5 if compact else 10
         recent_articles = await get_varied_articles(limit=article_limit)
         
-    twitter_summary = "" if compact else await get_twitter_summary()
-    goal_summary    = await get_goal_progress_summary()
+    twitter_summary = "" if (compact or BASIC_WORLD_MODE) else await get_twitter_summary()
+    goal_summary    = None if BASIC_WORLD_MODE else await get_goal_progress_summary()
     
     system = build_context_prompt(
         recent_articles,
@@ -296,6 +300,8 @@ async def run_agent(
                     x_client=x_client,
                     tweet_image_fn=tweet_image_fn,
                 )
+                if not isinstance(result, str):
+                    result = json.dumps(result, separators=(",", ":"))
 
                 # SAFETY VALVE: Truncate tool result to 10,000 chars before injecting into memory.
                 # This prevents '413 Payload Too Large' if a tool (like fetch_article) returns
