@@ -1,0 +1,386 @@
+@import url('https://fonts.googleapis.com/css2?family=Bangers&family=Outfit:wght@400;700;900&display=swap');
+
+:root {
+  --courage-pink: #eb57c1;
+  --courage-purple: #c247ff;
+  --nowhere-yellow: #E5D352;
+  --brutal-black: #000000;
+  --brutal-shadow: 4px 4px 0px #000000;
+  --brutal-border: 2px solid #000000;
+  /* Refined from 4px */
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Outfit', sans-serif;
+  background-color: #1a1a1a;
+  color: var(--brutal-black);
+  overflow-x: hidden;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* ── Clean Premium Glass ── */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 24px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.landing-section {
+  margin-bottom: 4rem;
+  padding: 3rem 2rem;
+}
+
+/* ── Refined Buttons ── */
+.brutal-btn,
+.hero-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0.7rem 1.8rem !important;
+  font-family: 'Bangers', cursive !important;
+  font-size: 1.2rem !important;
+  text-transform: uppercase !important;
+  text-decoration: none !important;
+  background: white !important;
+  /* Default background */
+  color: var(--brutal-black) !important;
+  border: var(--brutal-border) !important;
+  box-shadow: 4px 4px 0px var(--brutal-black) !important;
+  border-radius: 50px !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+  letter-spacing: 1px !important;
+  white-space: nowrap;
+}
+
+.brutal-btn:hover,
+.hero-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px var(--brutal-black) !important;
+}
+
+.brutal-btn--pink,
+.hero-btn--news {
+  background: var(--courage-pink) !important;
+  color: white !important;
+}
+
+.brutal-btn--blue {
+  background: #1DA1F2 !important;
+  color: white !important;
+}
+
+.brutal-btn--dark,
+.hero-btn--explode:not(:disabled) {
+  background: #333 !important;
+  color: white !important;
+}
+
+.hero-btn--explode:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Comic Banners ── */
+.comic-banner {
+  display: inline-block;
+  padding: 0.6rem 2rem;
+  background: white;
+  color: var(--brutal-black) !important;
+  border: var(--brutal-border);
+  position: relative;
+  transform: rotate(-1deg);
+  clip-path: polygon(2% 5%, 95% 2%, 100% 15%, 98% 85%, 95% 98%, 5% 95%, 0% 80%, 2% 20%);
+  box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.1);
+  margin-bottom: 2rem;
+}
+
+.comic-banner--pink {
+  background: var(--courage-pink) !important;
+  color: white !important;
+}
+
+.comic-banner--yellow {
+  background: var(--nowhere-yellow) !important;
+  color: var(--brutal-black) !important;
+}
+
+.comic-banner h2,
+.comic-banner h1 {
+  font-family: 'Bangers', cursive !important;
+  margin: 0;
+  letter-spacing: 2px;
+  color: inherit !important;
+}
+
+/* ── Scroll Fading ── */
+.hero-section,
+.sticky-actions,
+.hero-badge,
+.hero-hint-banner {
+  transition: opacity 0.5s ease, visibility 0.5s ease, transform 0.5s ease;
+}
+
+.hero-section--hidden,
+.sticky-actions--hidden,
+.hero-badge--hidden,
+.hero-hint-banner--hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translateY(30px) !important;
+}
+
+/* ── Side-by-Side Cards ── */
+.about-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+}
+
+@media (max-width: 768px) {
+  .about-section {
+    grid-template-columns: 1fr;
+  }
+}
+
+.landing-card.glass-panel {
+  padding: 2.5rem;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* ── TV Modal Cleanup (No Nested Containers) ── */
+.tv-modal-content {
+  position: relative;
+  padding: 2rem;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(20px);
+  border-radius: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tv-overlay-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: var(--courage-pink);
+  border: 2px solid black;
+  color: white;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 1.2rem;
+  cursor: pointer;
+  z-index: 10;
+  box-shadow: 3px 3px 0px black;
+}
+
+/* ── Sticky Actions Logic ── */
+.sticky-actions {
+  position: fixed;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  z-index: 100;
+  padding: 0.7rem 1.5rem;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(15px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+}
+
+.sticky-actions-inner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+}
+
+.mobile-only-toggle {
+  display: none !important;
+  /* Strictly hidden on desktop */
+}
+
+.sticky-info-btn {
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: italic;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.sticky-info-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: white;
+}
+
+@media (max-width: 768px) {
+  .sticky-actions {
+    flex-direction: column;
+    padding: 0.5rem;
+    border-radius: 30px;
+  }
+
+  .mobile-only-toggle {
+    display: flex !important;
+    width: 50px;
+    height: 50px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sticky-actions-inner {
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    overflow: hidden;
+    flex-direction: column;
+    padding: 0;
+    gap: 0.6rem;
+    transition: all 0.4s ease;
+  }
+
+  .sticky-actions--expanded .sticky-actions-inner {
+    max-height: 450px;
+    opacity: 1;
+    visibility: visible;
+    padding: 1rem 0;
+  }
+
+  .sticky-actions--expanded {
+    bottom: 1rem;
+  }
+}
+
+/* ── Steps List ── */
+.step-item {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 20px;
+  padding: 1.8rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin-bottom: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.3s ease;
+}
+
+.step-num {
+  background: var(--courage-pink);
+  color: white;
+  font-family: 'Bangers', cursive;
+  font-size: 1.6rem;
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 2px solid black;
+}
+
+/* ── Loading Screen Styling ── */
+.loading-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #1c1c1c; /* Charcoal background */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  z-index: 1000;
+  font-family: 'Comic Sans MS', sans-serif;
+}
+
+/* Floating Bone Styling */
+.floating-bone {
+  font-size: 3em;
+  color: #ffffff; /* White bone color */
+  margin-bottom: 10px;
+  animation: boneBounce 2s infinite ease-in-out; /* Bouncing effect */
+}
+
+@keyframes boneBounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-20px); /* Move bone up by 20px */
+  }
+}
+
+/* Loader and Progress Bar Styling */
+.loader {
+  width: 80%;
+  max-width: 500px;
+  background-color: #333; /* Dark background for the loader track */
+  border-radius: 15px; /* Rounded edges for cartoonish effect */
+  padding: 5px;
+  margin-bottom: 15px;
+  box-shadow: 0px 0px 15px #000;
+  border: 2px dashed #eb57c1; /* Dashed border for cartoonish look */
+}
+
+.progress-bar {
+  width: 0%; /* Initial progress */
+  height: 25px; /* Progress bar height */
+  background-color: #eb57c1; /* Courage pink */
+  border-radius: 10px;
+  position: relative;
+  transition: width 0.3s ease-in-out;
+}
+
+/* Cartoonish Text Below the Loader */
+.loading-screen p {
+  margin-top: 10px;
+  color: #ffffff;
+  font-family: 'Comic Sans MS', sans-serif;
+  font-size: 1.2em;
+  animation: textWobble 1.5s ease-in-out infinite; /* Wobble effect for the text */
+}
+
+/* Wobble Text Animation */
+@keyframes textWobble {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-5px);
+  }
+}

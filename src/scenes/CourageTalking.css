@@ -1,0 +1,298 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   COURAGE TALKING — AI voice chat mode
+   Standing calm, arms at sides, open mouth with teeth, talking animation.
+   Based on CourageScared structure + CourageHappy arm overrides.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Base character (inherits all .courage rules from CourageScared.css) ── */
+
+/* Suppress trembling on all limbs */
+.courage.talking .leg {
+  animation: none !important;
+  transform: none !important;
+}
+
+/* ── Eyes: relaxed, no blood vessels, gentle squint ── */
+.courage.talking .blood-vessel { display: none !important; }
+
+.courage.talking .eye {
+  height: 65px;
+  overflow: hidden;
+}
+
+.courage.talking .eye::after {
+  height: 100% !important;
+  width:  100% !important;
+  top:    0    !important;
+  left:   0    !important;
+  clip-path: none !important;
+  -webkit-clip-path: none !important;
+  animation: talkBlink 4.5s ease-in-out infinite !important;
+}
+
+.courage.talking .eye.left::after,
+.courage.talking .eye.right::after {
+  clip-path: none !important;
+  -webkit-clip-path: none !important;
+}
+
+@keyframes talkBlink {
+  /* Attentive — lids slightly raised */
+  0%,  50%, 100% { transform: translateY(-65%); }
+  /* Quick blink */
+  53%            { transform: translateY(0%);   }
+  57%, 90%       { transform: translateY(-65%); }
+}
+
+.courage.talking .eye-container::before { height: 65px; }
+
+/* Pupils centred — listening attentively */
+.courage.talking .eye::before {
+  animation: none !important;
+  top:  55%;
+  left: 50%;
+  transform: translate(-50%, -50%) !important;
+}
+
+/* ── Arms relaxed at sides (mirrored from CourageHappy.css) ── */
+.courage.talking .leg.top {
+  top: 5px;
+  border-radius: 50% 50% 40% 40% !important;
+}
+
+.courage.talking .leg.top::after { display: none; }
+
+/* Left arm */
+.courage.talking .leg.top.left {
+  box-shadow: -2px 0 0 var(--black), -5px 0 0 var(--pink);
+  transform-origin: bottom left !important;
+}
+.courage.talking .leg.top.left .paw {
+  top: auto !important;
+  bottom: -12px !important;
+  left: -2px;
+  width: 22px !important;
+  height: 14px !important;
+  transform: rotate(10deg);
+}
+
+/* Right arm */
+.courage.talking .leg.top.right {
+  box-shadow: 2px 0 0 var(--black), 5px 0 0 var(--pink);
+  transform-origin: bottom right !important;
+}
+.courage.talking .leg.top.right .paw {
+  top: auto !important;
+  bottom: -12px !important;
+  right: -2px;
+  left: auto;
+  width: 22px !important;
+  height: 14px !important;
+  transform: rotate(-10deg);
+}
+
+/* ── Feet — clean up box-shadow artifact ── */
+.courage.talking .leg.bottom {
+  box-shadow: -3px 0 0 -1px var(--black), -5px 0 0 -1px var(--pink);
+}
+.courage.talking .leg.bottom.right {
+  box-shadow: 3px 0 0 -1px var(--black), 5px 0 0 -1px var(--pink);
+}
+
+/* ── Gentle body sway (calm standing) ── */
+.courage.talking .body {
+  border-radius: 55% 55% 38% 38% / 65% 65% 35% 35%;
+  animation: talkBodySway 3s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+@keyframes talkBodySway {
+  0%, 100% { transform: rotate(-1deg) translateX(-1px); }
+  50%       { transform: rotate(1deg)  translateX(1px);  }
+}
+
+/* ── Open mouth with teeth — upper jaw is fixed, lower jaw pivots ── */
+.courage.talking .mouth {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48px;
+  height: 12px;                  /* upper jaw height only */
+  background: #111;
+  border-radius: 2px 2px 0 0;
+  border: 2px solid var(--black);
+  border-bottom: none;
+  overflow: visible;             /* lower jaw hangs below */
+  z-index: 3;
+}
+
+/* Upper teeth row — fixed, always visible */
+.courage.talking .mouth::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 10px;
+  background: repeating-linear-gradient(
+    90deg,
+    #fff 0px, #fff 7px,
+    #ccc 7px, #ccc 8px
+  );
+  border-radius: 0;
+  z-index: 2;
+}
+
+/* Lower jaw — rotates on pivot at top center (hinge/scissor effect) */
+.courage.talking .mouth::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  height: 26px;
+  /* Dark cavity + tongue gradient at bottom */
+  background: linear-gradient(to bottom, #111 35%, #c84040 70%, #e06060 100%);
+  border: 2px solid var(--black);
+  border-top: none;
+  border-radius: 0 0 22px 22px;
+  transform-origin: top center;
+  transform: rotate(0deg);
+  z-index: 1;                    /* behind upper teeth */
+}
+
+/* Cartoonish talking — container stretches wide/narrow + jaw snaps aggressively */
+.courage.talking .mouth.is-talking {
+  animation: talkMouthRubber 0.22s ease-in-out infinite !important;
+  transform-origin: center top;
+}
+
+@keyframes talkMouthRubber {
+  0%, 100% { transform: translateX(-50%) scaleX(1.00) scaleY(1.0); }
+  18%       { transform: translateX(-50%) scaleX(1.22) scaleY(0.9); }
+  42%       { transform: translateX(-50%) scaleX(0.88) scaleY(1.1); }
+  68%       { transform: translateX(-50%) scaleX(1.16) scaleY(0.92); }
+  88%       { transform: translateX(-50%) scaleX(0.93) scaleY(1.05); }
+}
+
+/* Faster, bigger jaw pivot in sync with the container pulse */
+.courage.talking .mouth.is-talking::after {
+  animation: jawPivot 0.22s ease-in-out infinite;
+}
+
+@keyframes jawPivot {
+  0%, 100% { transform: rotate(0deg) scaleY(1.0); }
+  18%       { transform: rotate(52deg) scaleY(1.25); }
+  40%       { transform: rotate(5deg)  scaleY(0.85); }
+  60%       { transform: rotate(46deg) scaleY(1.18); }
+  85%       { transform: rotate(8deg)  scaleY(0.9); }
+}
+
+/* Listening mode — jaw slightly open, no snap */
+.courage.talking .mouth.is-listening::after {
+  transform: rotate(12deg);
+  transition: transform 0.2s ease;
+}
+.courage.talking .mouth.is-listening {
+  animation: none;
+}
+
+/* ── Voice chat button — floats above the character ── */
+.voice-chat-btn {
+  position: absolute;
+  top: -56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(20, 241, 149, 0.12);
+  border: 1.5px solid rgba(20, 241, 149, 0.55);
+  color: #14F195;
+  font-family: 'Comic Sans MS', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 20px;
+  cursor: pointer;
+  z-index: 20;
+  transition: all 0.3s ease;
+}
+
+.voice-chat-btn:hover {
+  background: rgba(20, 241, 149, 0.22);
+  border-color: #14F195;
+  transform: translateX(-50%) scale(1.05);
+}
+
+.voice-chat-btn.listening {
+  background: rgba(255, 69, 69, 0.18);
+  border-color: #ff4545;
+  color: #ff6464;
+  animation: micPulse 0.8s ease-in-out infinite;
+}
+
+.voice-chat-btn.thinking {
+  background: rgba(153, 69, 255, 0.15);
+  border-color: #9945FF;
+  color: #b87fff;
+  cursor: default;
+}
+
+.voice-chat-btn.speaking {
+  background: rgba(20, 241, 149, 0.2);
+  border-color: #14F195;
+  color: #14F195;
+}
+
+@keyframes micPulse {
+  0%, 100% { box-shadow: 0 0 0 0   rgba(255, 69, 69, 0.5); }
+  50%       { box-shadow: 0 0 0 8px rgba(255, 69, 69, 0);   }
+}
+
+/* ── Petted & poked interactions (same as Happy) ── */
+.courage.talking.petted .head { animation: talkPet 1.6s ease-out; }
+@keyframes talkPet {
+  0%   { box-shadow: 0 0 0  rgba(255,215,0,0); }
+  25%  { box-shadow: 0 0 24px 8px #ffd700, 0 0 48px 14px #ffaa00; }
+  60%  { box-shadow: 0 0 12px 4px #ffd700; }
+  100% { box-shadow: 0 0 0  rgba(255,215,0,0); }
+}
+
+.courage.talking.poked { animation: talkPoke 0.4s ease-out !important; }
+@keyframes talkPoke {
+  0%, 100% { transform: translateX(0); }
+  30%      { transform: translateX(10px) rotate(2deg); }
+  60%      { transform: translateX(-6px) rotate(-1deg); }
+}
+
+/* ── Paws: 3-toe blobs on talking arms (inherit base from scared) ── */
+.courage.talking .leg .paw { overflow: visible; }
+.courage.talking .leg .paw .finger { display: none !important; }
+
+.courage.talking .leg.top .paw::before,
+.courage.talking .leg.top .paw::after {
+  content: '';
+  display: block !important;
+  width: 13px;
+  height: 13px;
+  background-color: var(--pink);
+  border-radius: 50%;
+  border: 1.5px solid var(--black);
+  box-sizing: border-box;
+  position: absolute;
+  bottom: 0;
+}
+.courage.talking .leg.top .paw::before {
+  right: 44%;
+  box-shadow:
+    inset 3px  0px 0 -1px var(--black),
+    inset 3px  2px 0 -1px var(--black),
+    inset 3px -2px 0 -1px var(--black);
+}
+.courage.talking .leg.top .paw::after {
+  display: block !important;
+  left: 44%;
+  box-shadow:
+    inset -3px  0px 0 -1px var(--black),
+    inset -3px  2px 0 -1px var(--black),
+    inset -3px -2px 0 -1px var(--black);
+}

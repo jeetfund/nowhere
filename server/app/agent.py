@@ -1,0 +1,345 @@
+"""
+agent.py — Courage AI tool-calling agent.
+
+Features:
+- Tiered model: llama-3.1-8b-instant for simple chat, llama-3.3-70b-versatile for tool calls
+- ws_emit callback: streams tool_call / tool_result events to the frontend in real-time
+- Context isolation: history is passed in per-connection, never shared
+- Clean text: all tool-call XML artifacts are stripped before the final reply
+"""
+
+import json
+import re
+import datetime
+import redis as _sync_redis
+from typing import Optional, Callable, Awaitable
+
+from app.system_prompt import build_context_prompt
+from app.tools import TOOL_SCHEMAS, dispatch_tool, _last_tweet_cards
+from app.news_cache import get_all_recent, get_varied_articles
+from app.twitter_memory import init_twitter_db, get_twitter_summary
+from app.goal_tracker import get_goal_progress_summary
+
+from app.config import LLM_DAILY_TOKEN_BUDGET, REDIS_URL
+from app.llm import completion_to_dict, create_chat_completion, default_model_name, is_retryable_llm_error
+import time
+
+MAX_TOOL_ROUNDS = 8
+CONTEXT_TIMEOUT = 60
+
+# ── LLM token tracking ─────────────────────────────────────────────────────────
+_token_redis: Optional[_sync_redis.Redis] = None
+
+def _init_token_tracker(redis_url: str):
+    global _token_redis
+    from app.redis_utils import get_sync_redis_client
+    _token_redis = get_sync_redis_client()
+
+def _track_llm_usage(usage: dict):
+    if not _token_redis or not usage:
+        return
+    try:
+        today = datetime.date.today().isoformat()
+        tokens = usage.get("total_tokens", 0)
+        _token_redis.incrby(f"llm:tokens:{today}", tokens)
+        _token_redis.incrby(f"llm:calls:{today}", 1)
+        _token_redis.expire(f"llm:tokens:{today}", 86400)
+        _token_redis.expire(f"llm:calls:{today}", 86400)
+        # Backward-compatible dashboard keys while the UI still says "Groq".
+        _token_redis.incrby(f"groq:tokens:{today}", tokens)
+        _token_redis.incrby(f"groq:calls:{today}", 1)
+        _token_redis.expire(f"groq:tokens:{today}", 86400)
+        _token_redis.expire(f"groq:calls:{today}", 86400)
+    except Exception:
+        pass
+
+def _llm_budget_ok() -> bool:
+    """Return False when today's LLM token spend has hit the daily ceiling."""
+    if not _token_redis:
+        return True  # can't check → allow
+    try:
+        today = datetime.date.today().isoformat()
+        used = int(_token_redis.get(f"llm:tokens:{today}") or _token_redis.get(f"groq:tokens:{today}") or 0)
+        return used < LLM_DAILY_TOKEN_BUDGET
+    except Exception:
+        return True  # Redis error → allow rather than block
+
+
+# Emit callback type: async fn(msg: dict) -> None
+WsEmit = Optional[Callable[[dict], Awaitable[None]]]
+
+# Strip any XML tool-call artifacts the model might leak into final text
+_TOOL_TAG_RE = re.compile(
+    r"(</?function[^>]*>|</?parameter[^>]*>|```json.*?```|```.*?```)",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+# ── Chat completion call ───────────────────────────────────────────────────────
+
+async def _llm_chat(messages: list[dict], use_tools: bool = True, fast: bool = False) -> dict:
+    # IMPORTANT: Only use fast models when NOT offering tools. Smaller/fast models
+    # may leak JSON args into text instead of emitting structured tool_calls.
+    kwargs = {
+        "stream": False,
+        "temperature": 0.78,
+        "max_tokens": 1024,
+    }
+
+    if use_tools:
+        kwargs["tools"] = TOOL_SCHEMAS
+        kwargs["tool_choice"] = "auto"
+
+    try:
+        completion = await create_chat_completion(
+            messages=messages,
+            fast=(fast and not use_tools),
+            **kwargs,
+        )
+        resp = completion_to_dict(completion)
+        _track_llm_usage(resp.get("usage", {}))
+        return resp
+    except Exception as exc:
+        if is_retryable_llm_error(exc) and _token_redis:
+            try:
+                until = time.time() + 3600
+                _token_redis.set("courage:llm_backoff_until", until, ex=3600)
+                _token_redis.set("courage:groq_backoff_until", until, ex=3600)
+                _token_redis.incr("courage:llm_429_streak")
+                _token_redis.incr("courage:groq_429_streak")
+            except Exception:
+                pass
+        raise exc
+
+
+# ── Helper: scrub any leaked tool syntax from text ────────────────────────────
+
+def _clean(text: str) -> str:
+    cleaned = _TOOL_TAG_RE.sub("", text).strip()
+    # Also collapse multiple blank lines left behind
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned or "..."
+
+
+# ── Helper: build properly structured tool_calls ───────────────────────────────
+
+def _build_groq_tool_calls(calls: list[dict]) -> list[dict]:
+    """
+    Some OpenAI-compatible providers require tool_calls to be a list of:
+      {"id": "...", "type": "function", "function": {"name": "...", "arguments": "<json string>"}}
+    This normalises both native format and any dict-style calls we constructed.
+    """
+    out = []
+    for i, call in enumerate(calls):
+        if "function" in call:
+            # Already in provider-native format
+            out.append(call)
+        else:
+            # Our constructed dict format
+            out.append({
+                "id":   call.get("id", f"call_{i}_{call.get('name', 'tool')}"),
+                "type": "function",
+                "function": {
+                    "name":      call["name"],
+                    "arguments": json.dumps(call.get("arguments", {})),
+                },
+            })
+    return out
+
+
+# ── Main agent entry point ─────────────────────────────────────────────────────
+
+async def run_agent(
+    user_message: str,
+    history: list[dict],
+    x_client=None,
+    tweet_image_fn=None,
+    world_context: Optional[str] = None,
+    ws_emit: WsEmit = None,
+    max_tool_rounds: int = MAX_TOOL_ROUNDS,
+    compact: bool = False,
+    target_article: Optional[dict] = None,
+    community_vibe: Optional[str] = None,
+) -> str:
+    """
+    Run one full Courage agent turn and return the final text response.
+    ws_emit: async callable to stream tool events to the frontend.
+    max_tool_rounds: cap on tool-call iterations (default MAX_TOOL_ROUNDS; use 4 for autonomous mode).
+    compact: trim context, skip twitter_summary — reduces LLM token burn.
+    target_article: Direct Handoff — skip general fetch and focus ONLY on this story.
+    """
+    # 0. Circuit breaker: skip if we're in an LLM 429 backoff window.
+    if _token_redis:
+        try:
+            backoff_until = (
+                _token_redis.get("courage:llm_backoff_until")
+                or _token_redis.get("courage:groq_backoff_until")
+            )
+            if backoff_until and time.time() < float(backoff_until):
+                remaining_min = int((float(backoff_until) - time.time()) / 60)
+                msg = (
+                    f"Aah! My brain is overheating! The LLM is telling me to pipe down for a bit. "
+                    f"I'll be back in about {remaining_min} minute(s). *whimper*"
+                )
+                if ws_emit:
+                    await ws_emit({"type": "done", "reply": msg})
+                return msg
+        except Exception:
+            pass
+
+    # Hard stop if today's LLM token budget is exhausted
+    if not _llm_budget_ok():
+        msg = (
+            "The things I do for you people... I've burned through my thinking budget for today! "
+            "*collapses dramatically* Try again tomorrow. *whimper*"
+        )
+        if ws_emit:
+            await ws_emit({"type": "done", "reply": msg})
+        return msg
+
+    # Ensure Twitter memory tables exist
+    await init_twitter_db()
+
+    # Build system prompt. 
+    # Efficiency Fix: If we have a target_article, SKIP the varied news fetch entirely.
+    recent_articles = []
+    if not target_article:
+        article_limit   = 5 if compact else 10
+        recent_articles = await get_varied_articles(limit=article_limit)
+        
+    twitter_summary = "" if compact else await get_twitter_summary()
+    goal_summary    = await get_goal_progress_summary()
+    
+    system = build_context_prompt(
+        recent_articles,
+        world_context=world_context,
+        twitter_summary=twitter_summary,
+        model_name=default_model_name(),
+        goal_summary=goal_summary,
+        target_article=target_article,
+        community_vibe=community_vibe,
+    )
+    
+    # Add a final instruction if rate status was injected in user_message
+    if "Current X Rate Status" in user_message:
+        system += (
+            "\n\n== OPERATIONAL NOTE ==\n"
+            "I have already injected your current Twitter rate limit status into the user message. "
+            "If the limits look safe, do NOT call get_x_rate_status. Proceed directly to the next tool or your final response."
+        )
+
+    def _sanitise_history(hist: list[dict]) -> list[dict]:
+        """
+        Remove corrupted assistant messages where the 8b model leaked raw tool-call
+        JSON into the text content field instead of tool_calls. These cause provider 400s.
+        We detect actual corruption specifically: valid JSON that contains tool-call
+        keys (arguments, name, function) — not arbitrary JSON-shaped chat replies.
+        """
+        _CORRUPTION_KEYS = {"arguments", "name", "function", "tool_calls", "tool_use"}
+        safe = []
+        for m in hist:
+            role    = m.get("role", "")
+            content = (m.get("content") or "").strip()
+            if role == "assistant" and content.startswith("{") and content.endswith("}"):
+                try:
+                    parsed = json.loads(content)
+                    if isinstance(parsed, dict) and _CORRUPTION_KEYS & parsed.keys():
+                        continue  # confirmed corruption — drop this message
+                except (json.JSONDecodeError, ValueError):
+                    pass  # not valid JSON at all → keep it
+            safe.append(m)
+        return safe
+
+    clean_history = _sanitise_history(history)
+
+    messages: list[dict] = [
+        {"role": "system", "content": system},
+        *clean_history,
+        {"role": "user", "content": user_message},
+    ]
+
+
+    for _round in range(max_tool_rounds):
+        # Always use the default model when tools are enabled.
+        resp    = await _llm_chat(messages, use_tools=True, fast=False)
+        choice  = resp.get("choices", [{}])[0]
+        msg     = choice.get("message", {})
+        content = msg.get("content") or ""
+
+        native_calls: list[dict] = msg.get("tool_calls") or []
+        finish_reason = choice.get("finish_reason", "")
+
+        if finish_reason == "stop" and not native_calls:
+            return _clean(content)
+
+        if native_calls:
+            assistant_msg: dict = {"role": "assistant", "content": content, "tool_calls": native_calls}
+            messages.append(assistant_msg)
+
+            for call in native_calls:
+                fn   = call.get("function", {})
+                name = fn.get("name", "")
+                raw_args = fn.get("arguments", "{}")
+                if isinstance(raw_args, str):
+                    try:
+                        raw_args = json.loads(raw_args)
+                    except json.JSONDecodeError:
+                        raw_args = {}
+
+                # Stream tool_call event to frontend before running
+                label = _TOOL_LABELS.get(name, f"🔧 {name}...")
+                if ws_emit:
+                    await ws_emit({"type": "tool_call", "tool": name, "label": label})
+
+                result = await dispatch_tool(
+                    name, raw_args,
+                    x_client=x_client,
+                    tweet_image_fn=tweet_image_fn,
+                )
+
+                # SAFETY VALVE: Truncate tool result to 10,000 chars before injecting into memory.
+                # This prevents '413 Payload Too Large' if a tool (like fetch_article) returns
+                # a massive body, while still giving the agent plenty of data to work with.
+                safe_result = result
+                if len(result) > 10000:
+                    safe_result = result[:10000] + "... [truncated for brevity]"
+
+                # Stream tool_result event to frontend after done
+                if ws_emit:
+                    await ws_emit({"type": "tool_result", "tool": name, "summary": safe_result[:120]})
+
+                messages.append({
+                    "role":         "tool",
+                    "tool_call_id": call.get("id", f"call_{name}"),
+                    "name":         name,
+                    "content":      safe_result,
+                })
+
+            continue  # next round with tool results injected
+
+        # No tool calls and not a clean stop — treat current content as final
+        if content:
+            return _clean(content)
+
+    # ── Safety: force a final answer after MAX_TOOL_ROUNDS ────────────────────
+    # Forced final answer: fast mode is fine here; no tools are offered.
+    final_resp = await _llm_chat(messages, use_tools=False, fast=True)
+    final_msg  = final_resp.get("choices", [{}])[0].get("message", {})
+    return _clean(final_msg.get("content", "") or "The things I do for you people... something got lost. Try again?")
+
+
+# ── Tool display labels ────────────────────────────────────────────────────────
+_TOOL_LABELS = {
+    "get_news":             "📰 Fetching news articles...",
+    "fetch_article":        "📄 Reading full article...",
+    "get_x_rate_status":    "🐦 Checking Twitter rate limits...",
+    "get_my_tweets":        "🐦 Reading my recent tweets...",
+    "get_my_profile":       "🐦 Checking my Twitter profile...",
+    "get_mentions":         "🔔 Checking Twitter mentions...",
+    "post_tweet":           "✉️ Posting tweet...",
+    "search_tweets":        "🔍 Searching Twitter...",
+    "get_twitter_trends":   "📈 Discovering trending topics...",
+    "get_twitter_memory":   "🗄️ Recalling Twitter history...",
+    "record_twitter_action":"💾 Saving to memory...",
+    "get_crypto_news":      "📈 Fetching crypto headlines...",
+}

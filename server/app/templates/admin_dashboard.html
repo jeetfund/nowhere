@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Courage Control Center • Elite Tier 4.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .neon { text-shadow: 0 0 15px #00ff9f; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 0 25px -5px #00ff9f; }
+    .feed-item { animation: fadeIn 0.4s ease forwards; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .modal { animation: modalPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  </style>
+</head>
+<body class="bg-neutral-950 text-neutral-100 min-h-screen">
+  <div class="max-w-screen-2xl mx-auto p-6">
+    <!-- HEADER -->
+    <div class="flex justify-between items-center mb-8 border-b border-neutral-800 pb-6">
+      <div class="flex items-center gap-4">
+        <img src="/courage-base.png" alt="Courage" class="w-12 h-12 rounded-2xl">
+        <div>
+          <h1 class="text-4xl font-bold flex items-center gap-3 neon">
+            🐕‍🦺 Courage Control Center
+          </h1>
+          <p id="system-mode" class="text-emerald-400 text-lg font-medium">Elite Tier 4.0 • Fully Alive</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-6">
+        <div id="last-updated" class="text-xs text-neutral-400 font-mono"></div>
+        <button onclick="forceVibeCheck()" 
+                class="bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 px-8 py-3.5 rounded-3xl font-semibold flex items-center gap-3 shadow-lg shadow-violet-500/30 transition-all active:scale-95">
+          <i class="fas fa-bolt"></i>
+          FORCE VIBE CHECK
+        </button>
+      </div>
+    </div>
+
+    <!-- QUICK STATS -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6" id="quick-stats"></div>
+
+    <!-- SPEND & SAFETY CONTROL -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
+      <div class="bg-neutral-900 rounded-3xl p-6 border border-neutral-800 flex justify-between items-center card-hover">
+        <div>
+          <div class="text-neutral-400 text-sm tracking-widest mb-1">💰 X API SPEND (TODAY)</div>
+          <div class="text-4xl font-bold text-emerald-400" id="x-spend-today">$0.00</div>
+          <div class="text-xs text-neutral-500 mt-1">Total Life Spend: $<span id="x-spend-total">0.00</span></div>
+        </div>
+        <div class="text-5xl opacity-20">💸</div>
+      </div>
+      
+      <div class="bg-neutral-900 rounded-3xl p-6 border border-neutral-800 card-hover">
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-neutral-400 text-sm tracking-widest uppercase">🤖 Sub-Agent Team Status</div>
+          <div id="reflection-status" class="text-xs text-neutral-500 font-mono"></div>
+        </div>
+        <div id="sub-agents-list" class="grid grid-cols-2 gap-3 mb-4">
+          <!-- Populated by JS -->
+        </div>
+        
+        <div class="mt-6 pt-6 border-t border-neutral-800">
+          <div class="flex justify-between items-center mb-4">
+            <div class="text-neutral-400 text-sm tracking-widest uppercase">🎛️ Sensor Override</div>
+            <div class="text-xl font-bold text-fuchsia-400" id="cooldown-value">25 min</div>
+          </div>
+          <input type="range" id="cooldown-slider" min="5" max="60" value="25" step="5" 
+                 class="w-full h-2 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-fuchsia-500 mb-4"
+                 oninput="document.getElementById('cooldown-value').textContent = this.value + ' min'">
+          <button onclick="overrideFrequency()" 
+                  class="w-full py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 rounded-2xl font-bold transition-all active:scale-95">
+            APPLY OVERRIDE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- LIVE FEED -->
+      <div class="lg:col-span-4 bg-neutral-900 rounded-3xl p-6 border border-neutral-700 h-fit card-hover">
+        <h2 class="text-xl font-semibold mb-4 flex items-center gap-2 uppercase tracking-widest">
+          <i class="fas fa-brain text-emerald-400"></i> 
+          LIVE BRAIN ACTIVITY 
+          <span id="brain-live-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-auto"></span>
+        </h2>
+        <div id="live-activity-feed" class="space-y-3 max-h-[640px] overflow-y-auto pr-2 custom-scroll text-sm"></div>
+      </div>
+
+      <!-- TABS -->
+      <div class="lg:col-span-8 bg-neutral-900 rounded-3xl p-6 border border-neutral-700">
+        <div class="flex flex-wrap gap-2 border-b border-neutral-700 pb-4 mb-6">
+          <button onclick="switchTab(0)" class="tab-btn active flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">🧠 Brain & Decisions</button>
+          <button onclick="switchTab(1)" class="tab-btn flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">🕳️ Trenches</button>
+          <button onclick="switchTab(2)" class="tab-btn flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">🚀 Token Hustle</button>
+          <button onclick="switchTab(3)" class="tab-btn flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">📰 News Posters</button>
+          <button onclick="switchTab(4)" class="tab-btn flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">🎮 Game Moments</button>
+          <button onclick="switchTab(5)" class="tab-btn flex-1 md:flex-none px-6 py-3 text-sm font-medium rounded-2xl">📡 Live Streams</button>
+        </div>
+        <div id="tab-content" class="min-h-[520px]"></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ACTIONS -->
+    <div class="mt-10 flex flex-wrap gap-3 justify-center">
+      <button onclick="forceFirstPost()" class="px-8 py-4 bg-emerald-700 hover:bg-emerald-600 rounded-3xl font-medium flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+        🚀 Force First Post
+      </button>
+      <button onclick="forceTrenchScan()" class="px-8 py-4 bg-neutral-800 hover:bg-neutral-700 rounded-3xl font-medium flex items-center gap-2">
+        🔥 Force Trench Scan
+      </button>
+      <button onclick="forceMarketPulse()" class="px-8 py-4 bg-neutral-800 hover:bg-neutral-700 rounded-3xl font-medium flex items-center gap-2">
+        📈 Force Market Pulse
+      </button>
+      <button onclick="clearReplyQueue()" class="px-8 py-4 bg-red-900/80 hover:bg-red-800 rounded-3xl font-medium flex items-center gap-2">
+        🗑️ Clear Reply Queue
+      </button>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="modal" onclick="if(event.target.id === 'modal') hideModal()" 
+       class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50">
+    <div onclick="event.stopImmediatePropagation()" 
+         class="bg-neutral-900 border border-neutral-700 rounded-3xl p-8 max-w-2xl w-full mx-4 modal shadow-2xl">
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="decision-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
+    <div class="bg-neutral-900 border border-neutral-700 rounded-3xl p-8 max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl modal">
+      <div class="flex justify-between items-center mb-6">
+        <h3 id="modal-title" class="text-2xl font-bold text-emerald-400"></h3>
+        <span class="close-modal text-neutral-400 hover:text-white text-4xl cursor-pointer transition-colors">×</span>
+      </div>
+      <pre id="modal-body" class="bg-black/40 rounded-2xl p-6 mb-6 border border-neutral-800 text-emerald-400 text-sm overflow-auto whitespace-pre-wrap font-mono flex-1 custom-scroll"></pre>
+      <button onclick="copyDecisionContext()" class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 rounded-2xl font-bold text-lg transition-all active:scale-95 shadow-lg shadow-emerald-500/20">
+        <i class="fas fa-copy mr-2"></i> COPY FULL CONTEXT
+      </button>
+    </div>
+  </div>
+
+  <script>
+    let currentTab = 0;
+    let priceChart, trenchChart;
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch('/api/admin/system-status');
+        const data = await res.json();
+        
+        try {
+            const memRes = await fetch('/api/admin/memory-vectors');
+            const memData = await memRes.json();
+            data.memory_vectors = memData.count;
+        } catch (e) {
+            data.memory_vectors = 0;
+        }
+
+        // Update System Mode
+        const modeEl = document.getElementById('system-mode');
+        if (modeEl) {
+            if (data.x_spend_today >= 5.0 || (data.vibe && data.vibe.includes('Safe Mode'))) {
+                modeEl.textContent = '⚠️ SAFE MODE • Internal Hype Only';
+                modeEl.className = 'text-amber-400 text-lg font-medium';
+            } else {
+                modeEl.textContent = 'Elite Tier 4.0 • Fully Alive';
+                modeEl.className = 'text-emerald-400 text-lg font-medium';
+            }
+        }
+
+        // Quick Stats
+        document.getElementById('quick-stats').innerHTML = `
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">${data.voice_active ? '🟢' : '⚪'}</div>
+            <div class="text-emerald-400 text-sm tracking-widest">VOICE STATUS</div>
+            <div class="text-3xl font-bold mt-1">${data.voice_active ? 'LIVE' : 'IDLE'}</div>
+          </div>
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">📬</div>
+            <div class="text-neutral-400 text-sm">REPLY QUEUE</div>
+            <div class="text-4xl font-bold text-amber-400">${data.reply_queue_size}</div>
+          </div>
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">🕳️</div>
+            <div class="text-neutral-400 text-sm">UNREAD TRENCHES</div>
+            <div class="text-4xl font-bold text-yellow-400">${data.unread_trenches}</div>
+          </div>
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">🐕</div>
+            <div class="text-neutral-400 text-sm">$RCR / SOL</div>
+            <div class="text-4xl font-bold">${data.rcr_price.toFixed(8)}</div>
+          </div>
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">🧬</div>
+            <div class="text-neutral-400 text-sm">MEMORY VECTORS</div>
+            <div class="text-4xl font-bold text-cyan-400">${data.memory_vectors || 0}</div>
+          </div>
+          <div class="bg-neutral-900 rounded-3xl p-6 text-center card-hover">
+            <div class="text-5xl mb-1">⏱️</div>
+            <div class="text-neutral-400 text-sm">LAST TICK</div>
+            <div class="text-3xl font-bold text-emerald-400">NOW</div>
+          </div>
+        `;
+
+        // Live Feed sidebar is now handled by the separate refreshLiveFeeds() function
+        // to allow for independent refresh rates and cleaner logic.
+
+        let html = '';
+        if (currentTab === 0) { // Brain
+          html = `<h3 class="text-xl font-semibold mb-6 flex items-center gap-2">
+                    Recent Brain Decisions <span id="decisions-live-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  </h3>
+                  <div id="decisions-list"></div>`;
+          setTimeout(refreshLiveFeeds, 10);
+        } else if (currentTab === 1) { // Trenches
+          html = `<h3 class="text-xl font-semibold mb-6">Latest Trenches</h3>
+            <div class="grid gap-4">${data.recent_trenches.map(t => `
+              <div onclick="showTrenchModal('${t.author}', '${t.text.replace(/'/g, "\\'").replace(/\n/g, "<br>")}', '${t.time}')" class="bg-neutral-800 hover:bg-neutral-700 rounded-2xl p-5 cursor-pointer transition-all">
+                <div class="flex justify-between"><span class="font-bold">@${t.author}</span><span class="text-xs text-neutral-400">${t.time}</span></div>
+                <p class="mt-2 line-clamp-3">${t.text}</p>
+                <div class="text-xs mt-3 ${t.processed ? 'text-emerald-400' : 'text-amber-400'}">${t.processed ? '✅ PROCESSED' : '⏳ UNREAD'}</div>
+              </div>`).join('')}</div>`;
+        } else if (currentTab === 2) { // Token Hustle
+          html = `<div class="h-96"><canvas id="priceChart"></canvas></div>`;
+          setTimeout(() => {
+            if (priceChart) priceChart.destroy();
+            priceChart = new Chart(document.getElementById('priceChart'), {
+              type: 'line',
+              data: { labels: data.price_history.map(p => p.time), datasets: [{ label: 'SOL / $RCR', data: data.price_history.map(p => p.price), borderColor: '#00ff9f', tension: 0.4 }] },
+              options: { responsive: true, plugins: { legend: { display: false } } }
+            });
+          }, 50);
+        } else if (currentTab === 3) { // News Posters
+          html = `<div class="grid grid-cols-2 md:grid-cols-4 gap-4">${data.news_posters.map(p => `
+            <div onclick="showNewsModal('${p.url}', '${p.time}')" class="cursor-pointer">
+              <img src="${p.url}" class="rounded-2xl shadow-xl hover:scale-105 transition-transform">
+              <p class="text-xs text-neutral-400 mt-2">${p.time}</p>
+            </div>`).join('')}</div>`;
+        } else if (currentTab === 4) { // Game
+          html = `<p class="text-neutral-400">Game Moments coming soon — add your own logic if you want!</p>`;
+        } else if (currentTab === 5) { // Streams
+          html = `<div class="space-y-3">${data.event_stream.map(e => `<div class="p-4 bg-neutral-800 rounded-2xl">${e.event} • ${e.message}</div>`).join('')}</div>`;
+        }
+
+        document.getElementById('tab-content').innerHTML = html;
+        document.getElementById('last-updated').innerHTML = `Last updated: ${new Date().toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', second:'2-digit'})}`;
+
+        // Phase 5.8: Update Spend & Cooldown (Null-safe)
+        const spendToday = document.getElementById('x-spend-today');
+        if (spendToday) spendToday.textContent = '$' + data.x_spend_today.toFixed(2);
+        
+        const spendTotal = document.getElementById('x-spend-total');
+        if (spendTotal) spendTotal.textContent = data.x_spend_total.toFixed(2);
+        
+        const slider = document.getElementById('cooldown-slider');
+        if (slider) slider.value = data.sensor_cooldown_minutes;
+        
+        const cooldownVal = document.getElementById('cooldown-value');
+        if (cooldownVal) cooldownVal.textContent = data.sensor_cooldown_minutes + ' min';
+
+      } catch (e) {
+        console.error("Dashboard fetch error", e);
+      }
+    }
+
+    function switchTab(n) { currentTab = n; loadDashboard(); }
+    function forceFirstPost() { 
+        fetch('/api/autonomous/trigger-now', {
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({"force_mode": "proactive"})
+        }).then(() => loadDashboard()); 
+    }
+    function forceVibeCheck() { fetch('/api/autonomous/trigger-now', {method:'POST'}).then(() => loadDashboard()); }
+    function forceTrenchScan() { fetch('/api/tools/trench-scan', {method:'POST'}); loadDashboard(); }
+    function forceMarketPulse() { fetch('/api/tools/market-pulse', {method:'POST'}); loadDashboard(); }
+    function clearReplyQueue() { if (confirm('Clear entire reply queue?')) fetch('/api/queue/clear', {method:'POST'}); }
+
+    async function overrideFrequency() {
+      const slider = document.getElementById('cooldown-slider');
+      if (!slider) return;
+      const minutes = slider.value;
+      const res = await fetch('/api/admin/override_frequency', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({minutes})
+      });
+      if (res.ok) {
+        alert('🚀 Creator Override: Sensor frequency set to ' + minutes + ' minutes');
+        loadDashboard();
+      }
+    }
+
+    async function loadSubAgents() {
+      try {
+        const res = await fetch('/api/admin/sub_agents_status');
+        const data = await res.json();
+        
+        const agents = [
+          {name: 'News Dog', status: data.news_dog},
+          {name: 'Art Dog', status: data.art_dog},
+          {name: 'Engagement', status: data.engagement_dog},
+          {name: 'Token Dog', status: data.token_dog}
+        ];
+        
+        document.getElementById('sub-agents-list').innerHTML = agents.map(a => {
+          const isActive = a.status === 'active' || a.status === 'online';
+          return `
+            <div class="bg-neutral-800 p-3 rounded-xl border border-neutral-700 flex items-center justify-between">
+              <span class="text-xs font-medium">${a.name}</span>
+              <span class="w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]' : 'bg-neutral-600'}"></span>
+            </div>
+          `;
+        }).join('');
+        
+        document.getElementById('reflection-status').textContent = 'Last Reflection: ' + data.last_reflection;
+      } catch (e) { console.error("Sub-agent load failed", e); }
+    }
+    
+    function showTrenchModal(author, text, time) {
+      document.getElementById('modal-content').innerHTML = `
+        <div class="flex justify-between items-center mb-6">
+          <div class="flex items-center gap-3">
+            <span class="text-2xl">🐕</span>
+            <div>
+              <span class="font-bold">@${author}</span>
+              <span class="text-neutral-400 text-sm ml-2">${time}</span>
+            </div>
+          </div>
+          <button onclick="hideModal()" class="text-neutral-400 hover:text-white text-3xl">×</button>
+        </div>
+        <div class="bg-neutral-800 rounded-2xl p-6 text-lg leading-relaxed">${text}</div>
+        <div class="mt-8 flex gap-3">
+          <button onclick="copyToClipboard('${text.replace(/'/g, "\\'")}')" 
+                  class="flex-1 bg-neutral-700 hover:bg-neutral-600 py-4 rounded-2xl font-medium">📋 Copy Tweet</button>
+          <button onclick="hideModal()" 
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl font-medium">Done</button>
+        </div>
+      `;
+      document.getElementById('modal').classList.remove('hidden');
+    }
+
+    function showNewsModal(url, time) {
+      document.getElementById('modal-content').innerHTML = `
+        <div class="flex justify-between items-center mb-6">
+          <span class="text-xl">📰 News Poster</span>
+          <span class="text-neutral-400">${time}</span>
+          <button onclick="hideModal()" class="text-3xl">×</button>
+        </div>
+        <img src="${url}" class="rounded-3xl shadow-2xl w-full">
+        <div class="mt-8 flex gap-3">
+          <button onclick="window.open('${url}', '_blank')" 
+                  class="flex-1 bg-violet-600 hover:bg-violet-500 py-4 rounded-2xl font-medium">Open Full Size</button>
+          <button onclick="hideModal()" 
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl font-medium">Close</button>
+        </div>
+      `;
+      document.getElementById('modal').classList.remove('hidden');
+    }
+
+    function showDecisionModal(d) {
+      document.getElementById('modal-content').innerHTML = `
+        <div class="flex justify-between items-center mb-6">
+          <div class="flex items-center gap-3">
+            <span class="px-3 py-1 bg-emerald-900 text-emerald-400 rounded-lg text-xs font-mono font-bold">${d.type}</span>
+            <span class="text-neutral-400 text-sm">${new Date(d.timestamp).toLocaleString()}</span>
+          </div>
+          <button onclick="hideModal()" class="text-neutral-400 hover:text-white text-3xl">×</button>
+        </div>
+        <div class="bg-black/40 rounded-2xl p-6 mb-6 border border-neutral-800">
+            <h4 class="text-xs font-mono text-neutral-500 uppercase tracking-widest mb-2">Decision Context</h4>
+            <pre class="text-emerald-400 text-sm overflow-x-auto whitespace-pre-wrap font-mono">${JSON.stringify(d, null, 2)}</pre>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="copyToClipboard('${JSON.stringify(d).replace(/'/g, "\\'")}')" 
+                  class="flex-1 bg-neutral-700 hover:bg-neutral-600 py-4 rounded-2xl font-medium">📋 Copy Full JSON</button>
+          <button onclick="hideModal()" 
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl font-medium">Done</button>
+        </div>
+      `;
+      document.getElementById('modal').classList.remove('hidden');
+    }
+
+    function hideModal() {
+      document.getElementById('modal').classList.add('hidden');
+    }
+
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text).then(() => {
+        alert('✅ Copied to clipboard!');
+      });
+    }
+
+    // PHASE 1.6 — Live Dashboard Core logic
+    async function refreshLiveFeeds() {
+      // Decisions
+      const decRes = await fetch('/api/admin/recent-decisions');
+      const decisions = await decRes.json();
+      const list = document.getElementById('decisions-list');
+      if (list) {
+          list.innerHTML = decisions.map(d => `
+            <div class="bg-neutral-800/50 hover:bg-neutral-800 rounded-2xl p-5 cursor-pointer transition-all border border-neutral-700 hover:border-emerald-500/50 mb-4 feed-item" 
+                 onclick="showDecisionModal(${JSON.stringify(d).replace(/"/g, '&quot;')})">
+              <div class="flex justify-between items-center mb-3">
+                <span class="font-mono text-xs text-neutral-400">${new Date(d.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
+                <span class="px-3 py-1 ${d.executed ? 'bg-emerald-900 text-emerald-300' : 'bg-amber-900 text-amber-300'} rounded-full text-[10px] font-bold tracking-widest uppercase shadow-sm">
+                  ${d.executed ? '✅ EXECUTED' : '⏳ QUEUED'}
+                </span>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="px-2 py-0.5 bg-neutral-700 text-neutral-300 rounded text-[10px] font-mono uppercase">${d.type}</span>
+                <div class="text-neutral-200 font-medium">${d.short_text}</div>
+              </div>
+            </div>
+          `).join('');
+      }
+
+      // Live Brain Activity
+      const actRes = await fetch('/api/admin/live-activity');
+      const activity = await actRes.json();
+      const feed = document.getElementById('live-activity-feed');
+      if (feed) {
+          feed.innerHTML = activity.map(a => `
+            <div class="p-4 bg-neutral-800/40 rounded-2xl border border-neutral-800/50 mb-2 feed-item flex gap-3 items-start">
+              <span class="font-mono text-neutral-500 text-[10px] mt-0.5">${new Date(a.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'})}</span>
+              <span class="text-neutral-300">${a.message}</span>
+            </div>
+          `).join('');
+      }
+    }
+
+    function showDecisionModal(d) {
+      document.getElementById('modal-title').textContent = d.type;
+      document.getElementById('modal-body').textContent = JSON.stringify(d, null, 2);
+      document.getElementById('decision-modal').classList.remove('hidden');
+    }
+
+    document.querySelector('.close-modal').onclick = () => {
+      document.getElementById('decision-modal').classList.add('hidden');
+    };
+
+    function copyDecisionContext() {
+      const text = document.getElementById('modal-body').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+          const btn = event.target;
+          const orig = btn.innerHTML;
+          btn.innerHTML = '<i class="fas fa-check mr-2"></i> COPIED!';
+          setTimeout(() => btn.innerHTML = orig, 2000);
+      });
+    }
+
+    // Auto-refresh every 8 seconds
+    setInterval(() => {
+        loadDashboard();
+        loadSubAgents();
+        refreshLiveFeeds();
+    }, 8000);
+    
+    // Initial Load
+    loadDashboard();
+    loadSubAgents();
+    refreshLiveFeeds();
+  </script>
+</body>
+</html>

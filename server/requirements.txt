@@ -1,0 +1,34 @@
+fastapi
+uvicorn[standard]
+httpx
+redis
+python-dotenv
+apscheduler
+pydantic
+
+# Voice pipeline
+faster-whisper
+kokoro-onnx
+soundfile
+numpy
+
+# Twitter / X
+tweepy>=4.14
+
+# News article full-text fetching
+httpx[http2]
+
+# Card image rendering (replaces Playwright)
+Pillow
+
+# Multipart uploads
+python-multipart
+
+# SQLite async wrapper
+aiosqlite
+
+# AI Brain
+openai
+groq
+fal
+sentence-transformers
